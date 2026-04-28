@@ -1,0 +1,115 @@
+pipeline:
+  name: python-calculator-ci
+  identifier: python_calculator_ci
+  projectIdentifier: <+input>
+  orgIdentifier: <+input>
+  tags: {}
+  stages:
+    - stage:
+        name: Unit Tests
+        identifier: unit_tests
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Install Dependencies
+                  identifier: install_deps
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    command: |
+                      pip install --upgrade pip
+                      pip install -r requirements.txt
+              - step:
+                  type: Run
+                  name: Lint
+                  identifier: lint
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    command: |
+                      pip install --upgrade pip
+                      pip install -r requirements.txt flake8
+                      flake8 app/ --max-line-length=120
+              - step:
+                  type: Run
+                  name: Run Unit Tests
+                  identifier: run_unit_tests
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    command: |
+                      pip install --upgrade pip
+                      pip install -r requirements.txt
+                      pytest tests/test_calculator.py -v \
+                        --cov=app --cov-report=xml:coverage-unit.xml \
+                        --junit-xml=report-unit.xml
+                  reports:
+                    type: JUnit
+                    spec:
+                      paths:
+                        - report-unit.xml
+
+    - stage:
+        name: Integration Tests
+        identifier: integration_tests
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Run Integration Tests
+                  identifier: run_integration_tests
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    command: |
+                      pip install --upgrade pip
+                      pip install -r requirements.txt
+                      pytest tests/test_api_integration.py -v \
+                        --cov=app --cov-report=xml:coverage-integration.xml \
+                        --junit-xml=report-integration.xml
+                  reports:
+                    type: JUnit
+                    spec:
+                      paths:
+                        - report-integration.xml
+
+              - step:
+                  type: Run
+                  name: Coverage Gate
+                  identifier: coverage_gate
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    command: |
+                      pip install --upgrade pip
+                      pip install -r requirements.txt
+                      pytest tests/ -v \
+                        --cov=app --cov-report=term-missing \
+                        --cov-fail-under=90 \
+                        --junit-xml=report-full.xml
+                  reports:
+                    type: JUnit
+                    spec:
+                      paths:
+                        - report-full.xml
+        dependsOn:
+          - unit_tests
