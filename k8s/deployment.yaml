@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: python-calculator
-          image: <your-dockerhub-username>/python-calculator:latest   # replaced by Harness at deploy time
+          image: arpithadevlapally/python-calculator:latest   # replaced by Harness at deploy time
           imagePullPolicy: Always
           ports:
             - name: http
