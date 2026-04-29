@@ -2,9 +2,20 @@ pipeline:
   name: python-calculator-ci
   identifier: python_calculator_ci
   projectIdentifier: <+input>
-  orgIdentifier: <+input>
+  orgIdentifier: default
   tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: github_connector          # replace with your GitHub connector identifier
+        repoName: python-calculator             # replace with your GitHub repo name
+        build: <+input>
+
   stages:
+
+    # ──────────────────────────────────────────
+    # STAGE 1: Unit Tests
+    # ──────────────────────────────────────────
     - stage:
         name: Unit Tests
         identifier: unit_tests
@@ -24,34 +35,37 @@ pipeline:
                   name: Install Dependencies
                   identifier: install_deps
                   spec:
-                    connectorRef: account.harnessImage
+                    connectorRef: dockerhub_connector
                     image: python:3.12-slim
                     command: |
-                      pip install --upgrade pip
-                      pip install -r requirements.txt
+                      pip install --upgrade pip --quiet
+                      pip install -r requirements.txt --quiet
+
               - step:
                   type: Run
                   name: Lint
                   identifier: lint
                   spec:
-                    connectorRef: account.harnessImage
+                    connectorRef: dockerhub_connector
                     image: python:3.12-slim
                     command: |
-                      pip install --upgrade pip
-                      pip install -r requirements.txt flake8
+                      pip install --upgrade pip --quiet
+                      pip install -r requirements.txt flake8 --quiet
                       flake8 app/ --max-line-length=120
+
               - step:
                   type: Run
-                  name: Run Unit Tests
+                  name: Unit Tests
                   identifier: run_unit_tests
                   spec:
-                    connectorRef: account.harnessImage
+                    connectorRef: dockerhub_connector
                     image: python:3.12-slim
                     command: |
-                      pip install --upgrade pip
-                      pip install -r requirements.txt
+                      pip install --upgrade pip --quiet
+                      pip install -r requirements.txt --quiet
                       pytest tests/test_calculator.py -v \
-                        --cov=app --cov-report=xml:coverage-unit.xml \
+                        --cov=app \
+                        --cov-report=xml:coverage-unit.xml \
                         --junit-xml=report-unit.xml
                   reports:
                     type: JUnit
@@ -59,10 +73,15 @@ pipeline:
                       paths:
                         - report-unit.xml
 
+    # ──────────────────────────────────────────
+    # STAGE 2: Integration Tests
+    # ──────────────────────────────────────────
     - stage:
         name: Integration Tests
         identifier: integration_tests
         type: CI
+        dependsOn:
+          - unit_tests
         spec:
           cloneCodebase: true
           platform:
@@ -75,16 +94,17 @@ pipeline:
             steps:
               - step:
                   type: Run
-                  name: Run Integration Tests
+                  name: Integration Tests
                   identifier: run_integration_tests
                   spec:
-                    connectorRef: account.harnessImage
+                    connectorRef: dockerhub_connector
                     image: python:3.12-slim
                     command: |
-                      pip install --upgrade pip
-                      pip install -r requirements.txt
+                      pip install --upgrade pip --quiet
+                      pip install -r requirements.txt --quiet
                       pytest tests/test_api_integration.py -v \
-                        --cov=app --cov-report=xml:coverage-integration.xml \
+                        --cov=app \
+                        --cov-report=xml:coverage-integration.xml \
                         --junit-xml=report-integration.xml
                   reports:
                     type: JUnit
@@ -94,16 +114,17 @@ pipeline:
 
               - step:
                   type: Run
-                  name: Coverage Gate
+                  name: Coverage Gate (90%)
                   identifier: coverage_gate
                   spec:
-                    connectorRef: account.harnessImage
+                    connectorRef: dockerhub_connector
                     image: python:3.12-slim
                     command: |
-                      pip install --upgrade pip
-                      pip install -r requirements.txt
-                      pytest tests/ -v \
-                        --cov=app --cov-report=term-missing \
+                      pip install --upgrade pip --quiet
+                      pip install -r requirements.txt --quiet
+                      pytest tests/ \
+                        --cov=app \
+                        --cov-report=term-missing \
                         --cov-fail-under=90 \
                         --junit-xml=report-full.xml
                   reports:
@@ -111,5 +132,42 @@ pipeline:
                     spec:
                       paths:
                         - report-full.xml
+
+    # ──────────────────────────────────────────
+    # STAGE 3: Build & Push Docker Image
+    # ──────────────────────────────────────────
+    - stage:
+        name: Build and Push
+        identifier: build_and_push
+        type: CI
         dependsOn:
-          - unit_tests
+          - integration_tests
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: BuildAndPushDockerRegistry
+                  name: Build and Push to Docker Hub
+                  identifier: build_push_docker
+                  spec:
+                    connectorRef: dockerhub_connector   # replace with your Docker Hub connector identifier
+                    repo: <+pipeline.variables.dockerhub_username>/python-calculator
+                    tags:
+                      - latest
+                      - <+pipeline.sequenceId>
+                    dockerfile: Dockerfile
+                    context: .
+                    optimize: true
+
+  variables:
+    - name: dockerhub_username
+      type: String
+      description: Your Docker Hub username
+      value: <+input>

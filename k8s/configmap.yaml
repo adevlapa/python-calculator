@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: python-calculator-config
+  namespace: python-calculator
+data:
+  FLASK_ENV: production
+  PORT: "5000"
